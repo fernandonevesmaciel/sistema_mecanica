@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🏢 Histórico de Serviços Terceirizados</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Bibliotecas para gerar PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        :root { --primary: #3b82f6; --bg: #f8fafc; } /* Cor Azul - Terceirizados */
+        body { font-family: 'Inter', sans-serif; background: var(--bg); }
+        
+        /* Cores de Status (compatíveis com terceirizados.html) */
+        .status-Negociação { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
+        .status-Pendente { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+        .status-Atendido { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+
+        .navbar { position: fixed; top: 0; width: 100%; height: 64px; background: white; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; padding: 0 2rem; z-index: 1000; box-sizing: border-box; }
+        .compra-card { background: white; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid #e2e8f0; transition: all 0.2s; }
+        .compra-card:hover { border-color: #3b82f6; transform: translateY(-2px); }
+        .obs-input { width: 100%; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 13px; outline: none; transition: all 0.2s; }
+        .obs-input:focus { border-color: #3b82f6; background: #fff; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
+        
+        .ped-input { width: 100%; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 11px; font-weight: 700; outline: none; background: #fff; transition: all 0.2s; }
+        .ped-input:focus { border-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15); }
+
+        .valor-input {
+            width: 102px;
+            padding: 3px 6px;
+            border: 1px solid #bfdbfe;
+            background: #eff6ff;
+            color: #1d4ed8;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 800;
+            text-align: center;
+            outline: none;
+            transition: all 0.15s;
+        }
+        .valor-input:hover { border-color: #60a5fa; }
+        .valor-input:focus {
+            background: #ffffff;
+            border-color: #3b82f6;
+            color: #0f172a;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+        }
+
+        .filter-control { background: white; border: 1px solid #e2e8f0; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.875rem; outline: none; transition: all 0.2s; }
+        .filter-control:focus { border-color: #3b82f6; }
+
+        .resumo-card { cursor: pointer; transition: all 0.15s ease; }
+        .resumo-card:hover { transform: translateY(-2px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08); }
+    </style>
+</head>
+<body class="pt-24 pb-12 px-4">
+
+    <nav class="navbar shadow-sm">
+        <div class="flex items-center gap-2" style="font-weight: 800; color: var(--primary); font-size: 1.25rem;">🏢 TERCEIRIZADOS - HISTÓRICO</div>
+        <a href="../principal.html" class="text-slate-500 hover:text-blue-600 font-bold text-sm tracking-tight uppercase transition-colors">Voltar ao Início</a>
+    </nav>
+
+    <div class="max-w-6xl mx-auto">
+        <div class="mb-6 flex flex-col justify-between gap-4">
+            <div>
+                <h1 class="text-2xl font-black text-slate-800 uppercase tracking-tighter">🏢 Histórico de Serviços Terceirizados</h1>
+                <p class="text-slate-400 text-sm font-medium">Puxando automaticamente da coleção compartilhada (Mecânica e Elétrica) — gestão de estado, Nimbi/Maxxy e comentários.</p>
+            </div>
+
+            <!-- FILTROS E AÇÕES -->
+            <div class="flex flex-wrap gap-3 items-center bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                
+                <!-- BOTÕES -->
+                <div class="flex gap-2">
+                    <button id="btnPendencias" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition-colors shadow-sm flex items-center gap-2">
+                        🚚 Follow-up
+                    </button>
+                    <button onclick="window.gerarPDF()" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition-colors shadow-sm flex items-center gap-2">
+                        📄 Baixar PDF
+                    </button>
+                </div>
+
+                <div class="h-8 w-px bg-slate-200 hidden md:block"></div>
+
+                <!-- FILTRO DE MÊS E ANO -->
+                <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg p-1">
+                    <select id="filtroMes" class="bg-transparent font-bold text-slate-700 text-xs outline-none cursor-pointer">
+                        <option value="todos">Todos os Meses</option>
+                        <option value="01">Janeiro</option>
+                        <option value="02">Fevereiro</option>
+                        <option value="03">Março</option>
+                        <option value="04">Abril</option>
+                        <option value="05">Maio</option>
+                        <option value="06">Junho</option>
+                        <option value="07">Julho</option>
+                        <option value="08">Agosto</option>
+                        <option value="09">Setembro</option>
+                        <option value="10">Outubro</option>
+                        <option value="11">Novembro</option>
+                        <option value="12">Dezembro</option>
+                    </select>
+                    <select id="filtroAno" class="bg-transparent font-bold text-slate-700 text-xs outline-none cursor-pointer">
+                        <option value="todos">Todos os Anos</option>
+                        <option value="2025">2025</option>
+                        <option value="2026">2026</option>
+                        <option value="2027">2027</option>
+                        <option value="2028">2028</option>
+                    </select>
+                </div>
+
+                <!-- BUSCA E STATUS -->
+                <input type="text" id="inputBusca" placeholder="Buscar empresa, serviço, Nimbi/Maxxy..." class="filter-control flex-1 min-w-[180px] text-xs">
+                
+                <select id="filtroStatus" class="filter-control min-w-[140px] text-xs font-semibold">
+                    <option value="todos">Todos os Estados</option>
+                    <option value="followUp">⚠️ Follow-up (Negoc./Pend.)</option>
+                    <option value="Negociação">Negociação</option>
+                    <option value="Pendente">Pendente</option>
+                    <option value="Atendido">Atendido</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- RESUMO FINANCEIRO POR STATUS (CLICÁVEL PARA FILTRAR) -->
+        <div id="resumoStatus" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+            <div onclick="window.filtrarPorCard('Negociação')" class="resumo-card bg-amber-50 border border-amber-200 p-3 rounded-xl" title="Clique para filtrar por Negociação">
+                <div class="text-[10px] font-black text-amber-800 uppercase tracking-wider">Negociação</div>
+                <div id="val-Negociação" class="text-sm font-black text-amber-900 mt-0.5">R$ 0,00</div>
+                <div id="qtd-Negociação" class="text-[10px] font-semibold text-amber-700">0 serviços</div>
+            </div>
+            <div onclick="window.filtrarPorCard('Pendente')" class="resumo-card bg-red-50 border border-red-200 p-3 rounded-xl" title="Clique para filtrar por Pendente">
+                <div class="text-[10px] font-black text-red-700 uppercase tracking-wider">Pendente</div>
+                <div id="val-Pendente" class="text-sm font-black text-red-900 mt-0.5">R$ 0,00</div>
+                <div id="qtd-Pendente" class="text-[10px] font-semibold text-red-700">0 serviços</div>
+            </div>
+            <div onclick="window.filtrarPorCard('Atendido')" class="resumo-card bg-green-50 border border-green-200 p-3 rounded-xl" title="Clique para filtrar por Atendido">
+                <div class="text-[10px] font-black text-green-700 uppercase tracking-wider">Atendido</div>
+                <div id="val-Atendido" class="text-sm font-black text-green-900 mt-0.5">R$ 0,00</div>
+                <div id="qtd-Atendido" class="text-[10px] font-semibold text-green-700">0 serviços</div>
+            </div>
+            <div onclick="window.filtrarPorCard('todos')" class="resumo-card bg-slate-800 border border-slate-700 p-3 rounded-xl" title="Clique para mostrar todos os estados">
+                <div class="text-[10px] font-black text-blue-400 uppercase tracking-wider">Total Geral</div>
+                <div id="val-total-geral" class="text-sm font-black text-white mt-0.5">R$ 0,00</div>
+                <div id="qtd-total-geral" class="text-[10px] font-semibold text-slate-400">0 serviços</div>
+            </div>
+        </div>
+
+        <div id="listaServicos" class="grid gap-4">
+            <div class="py-20 text-center text-slate-300 font-bold uppercase tracking-widest">A carregar serviços terceirizados...</div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, doc, updateDoc, deleteDoc, query, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfigMecanica = {
+            apiKey: "AIzaSyAwBdNKVmujXM-icPXZllCYw4ED6ugSEK0",
+            authDomain: "mecanica-699bb.firebaseapp.com",
+            projectId: "mecanica-699bb",
+            storageBucket: "mecanica-699bb.firebasestorage.app",
+            messagingSenderId: "223675812288",
+            appId: "1:223675812288:web:f91f3dab6705fa7a2aa025",
+            measurementId: "G-G78PR55F9F"
+        };
+
+        const app = initializeApp(firebaseConfigMecanica);
+        const db = getFirestore(app);
+        const servicosRef = collection(db, "servicos_terceirizados");
+
+        let todosRegistros = [];
+        let registrosFiltrados = [];
+
+        const formatarBRL = (valor) => {
+            return (Number(valor) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        };
+
+        const extrairAnoMes = (item) => {
+            const dataBase = item.dataRealizacao || item.dataCriacao || "";
+            if (dataBase && dataBase.includes("-")) {
+                const partes = dataBase.split("T")[0].split("-");
+                return { ano: partes[0], mes: partes[1] };
+            }
+            return { ano: "", mes: "" };
+        };
+
+        const atualizarResumoValores = () => {
+            const busca = document.getElementById('inputBusca').value.toLowerCase();
+            const mesFiltro = document.getElementById('filtroMes').value;
+            const anoFiltro = document.getElementById('filtroAno').value;
+
+            const baseResumo = todosRegistros.filter(item => {
+                const empresa = (item.empresa || "").toLowerCase();
+                const descricao = (item.descricao || "").toLowerCase();
+                const codNimbi = (item.codigoNimbi || "").toLowerCase();
+                const pedNimbi = (item.pedidoNimbi || "").toLowerCase();
+                const pedMaxxy = (item.pedidoMaxxy || "").toLowerCase();
+                const origem = (item.origem || "").toLowerCase();
+
+                const matchesBusca = empresa.includes(busca) || descricao.includes(busca) || codNimbi.includes(busca) || pedNimbi.includes(busca) || pedMaxxy.includes(busca) || origem.includes(busca);
+                const { ano, mes } = extrairAnoMes(item);
+                const matchesMes = mesFiltro === "todos" || mes === mesFiltro;
+                const matchesAno = anoFiltro === "todos" || ano === anoFiltro;
+
+                return matchesBusca && matchesMes && matchesAno;
+            });
+
+            const resumo = {
+                "Negociação": { valor: 0, qtd: 0 },
+                "Pendente": { valor: 0, qtd: 0 },
+                "Atendido": { valor: 0, qtd: 0 }
+            };
+
+            let totalGeral = 0;
+            baseResumo.forEach(item => {
+                const st = item.status || "Negociação";
+                const val = parseFloat(item.valor) || 0;
+                if (resumo[st]) {
+                    resumo[st].valor += val;
+                    resumo[st].qtd += 1;
+                }
+                totalGeral += val;
+            });
+
+            Object.keys(resumo).forEach(st => {
+                const elVal = document.getElementById(`val-${st}`);
+                const elQtd = document.getElementById(`qtd-${st}`);
+                if (elVal) elVal.innerText = formatarBRL(resumo[st].valor);
+                if (elQtd) elQtd.innerText = `${resumo[st].qtd} ${resumo[st].qtd === 1 ? 'serviço' : 'serviços'}`;
+            });
+
+            document.getElementById('val-total-geral').innerText = formatarBRL(totalGeral);
+            document.getElementById('qtd-total-geral').innerText = `${baseResumo.length} ${baseResumo.length === 1 ? 'serviço' : 'serviços'}`;
+        };
+
+        window.filtrarPorCard = (status) => {
+            const selectStatus = document.getElementById('filtroStatus');
+            selectStatus.value = (selectStatus.value === status && status !== 'todos') ? 'todos' : status;
+            renderizarLista();
+        };
+
+        const renderizarLista = () => {
+            atualizarResumoValores();
+
+            const container = document.getElementById('listaServicos');
+            const busca = document.getElementById('inputBusca').value.toLowerCase();
+            const statusFiltro = document.getElementById('filtroStatus').value;
+            const mesFiltro = document.getElementById('filtroMes').value;
+            const anoFiltro = document.getElementById('filtroAno').value;
+
+            registrosFiltrados = todosRegistros.filter(item => {
+                const empresa = (item.empresa || "").toLowerCase();
+                const descricao = (item.descricao || "").toLowerCase();
+                const codNimbi = (item.codigoNimbi || "").toLowerCase();
+                const pedNimbi = (item.pedidoNimbi || "").toLowerCase();
+                const pedMaxxy = (item.pedidoMaxxy || "").toLowerCase();
+                const origem = (item.origem || "").toLowerCase();
+                const status = item.status || "Negociação";
+
+                const matchesBusca = empresa.includes(busca) || descricao.includes(busca) || codNimbi.includes(busca) || pedNimbi.includes(busca) || pedMaxxy.includes(busca) || origem.includes(busca);
+                const matchesStatus = 
+                    statusFiltro === "todos" || 
+                    status === statusFiltro ||
+                    (statusFiltro === "followUp" && (status === "Negociação" || status === "Pendente"));
+
+                const { ano, mes } = extrairAnoMes(item);
+                const matchesMes = mesFiltro === "todos" || mes === mesFiltro;
+                const matchesAno = anoFiltro === "todos" || ano === anoFiltro;
+
+                return matchesBusca && matchesStatus && matchesMes && matchesAno;
+            });
+
+            if (registrosFiltrados.length === 0) {
+                container.innerHTML = `<div class="py-20 text-center text-slate-300 font-bold uppercase tracking-widest">Nenhum serviço terceirizado encontrado</div>`;
+                return;
+            }
+
+            container.innerHTML = "";
+            registrosFiltrados.forEach(item => {
+                const st = item.status || "Negociação";
+                const statusClass = `status-${st}`;
+                const valorNum = parseFloat(item.valor || 0).toFixed(2);
+                const ultimoComentario = (item.comentarios && item.comentarios.length > 0) 
+                    ? item.comentarios[item.comentarios.length - 1].texto 
+                    : "";
+
+                const card = document.createElement('div');
+                card.className = 'compra-card p-5';
+                card.innerHTML = `
+                    <div class="flex flex-wrap justify-between items-start gap-4 mb-3">
+                        <div class="flex-1 min-w-[220px]">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
+                                Cód. Nimbi: <span class="text-purple-600">${item.codigoNimbi || '-'}</span>
+                                <span class="text-[9px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold uppercase ml-2">${item.origem || 'Geral'}</span>
+                            </div>
+                            <h3 class="text-lg font-black text-slate-800 leading-tight uppercase">${item.empresa || 'Empresa não informada'}</h3>
+                            <p class="text-xs font-semibold text-slate-500 mt-1">${item.descricao || '-'}</p>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center items-center">
+                            <div class="flex flex-col items-center">
+                                <div class="text-[9px] font-black text-slate-400 uppercase">Valor (R$)</div>
+                                <input type="number" step="0.01" min="0"
+                                    class="valor-input mt-0.5"
+                                    value="${valorNum}"
+                                    onchange="window.atualizarValor('${item.id}', this.value)">
+                            </div>
+
+                            <div class="bg-slate-50 p-1 rounded border border-slate-100">
+                                <div class="text-[9px] font-black text-blue-600 uppercase">Realização</div>
+                                <input type="date" value="${item.dataRealizacao || ''}" 
+                                    onchange="window.atualizarDataRealizacao('${item.id}', this.value)" 
+                                    class="text-[10px] font-bold text-slate-700 bg-transparent outline-none w-full text-center cursor-pointer hover:text-blue-600 transition-colors">
+                            </div>
+
+                            <div>
+                                <select onchange="window.atualizarStatus('${item.id}', this.value)" 
+                                    class="text-[10px] font-black uppercase px-2 py-2 rounded-lg outline-none cursor-pointer transition-colors w-full ${statusClass}">
+                                    <option value="Negociação" ${st === 'Negociação' ? 'selected' : ''}>Negociação</option>
+                                    <option value="Pendente" ${st === 'Pendente' ? 'selected' : ''}>Pendente</option>
+                                    <option value="Atendido" ${st === 'Atendido' ? 'selected' : ''}>Atendido</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- LINHA DE PEDIDOS NIMBI / MAXXY -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-slate-600 whitespace-nowrap">🔖 Cód. Nimbi:</span>
+                            <input type="text" class="ped-input text-slate-800" 
+                                placeholder="Código Nimbi..." 
+                                value="${item.codigoNimbi || ''}" 
+                                onchange="window.atualizarCodigoNimbi('${item.id}', this.value)">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-purple-700 whitespace-nowrap">📦 Ped. Nimbi:</span>
+                            <input type="text" class="ped-input text-purple-800 border-purple-200" 
+                                placeholder="Nº Pedido Nimbi..." 
+                                value="${item.pedidoNimbi || ''}" 
+                                onchange="window.atualizarPedidoNimbi('${item.id}', this.value)">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-blue-700 whitespace-nowrap">🏢 Ped. Maxxy:</span>
+                            <input type="text" class="ped-input text-blue-800 border-blue-200" 
+                                placeholder="Nº Pedido Maxxy..." 
+                                value="${item.pedidoMaxxy || ''}" 
+                                onchange="window.atualizarPedidoMaxxy('${item.id}', this.value)">
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3 items-center">
+                        <div class="flex-1">
+                            <input type="text" class="obs-input bg-slate-50" 
+                                placeholder="Adicionar novo comentário / observação (pressione Enter ou clique fora)..." 
+                                value="${ultimoComentario}" 
+                                onchange="window.adicionarComentarioRapido('${item.id}', this.value)">
+                        </div>
+                        <button onclick="window.excluir('${item.id}')" class="p-2 text-slate-300 hover:text-red-500 transition-colors" title="Eliminar Serviço">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        };
+
+        window.gerarPDF = () => {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('landscape');
+
+            const filtroAtual = document.getElementById('filtroStatus').options[document.getElementById('filtroStatus').selectedIndex].text;
+            const filtroMes = document.getElementById('filtroMes').options[document.getElementById('filtroMes').selectedIndex].text;
+            const filtroAno = document.getElementById('filtroAno').options[document.getElementById('filtroAno').selectedIndex].text;
+
+            doc.setFontSize(13);
+            doc.text(`Relatório de Serviços Terceirizados - Filtros: ${filtroAtual} | ${filtroMes}/${filtroAno}`, 14, 15);
+            doc.setFontSize(9);
+            doc.text(`Gerado em: ${new Date().toLocaleString('pt-BR')}`, 14, 22);
+
+            const colunas = [["Data", "Empresa", "Descrição", "Cód / Pedidos", "Origem", "Status", "Último Comentário", "Valor (R$)"]];
+            const linhas = registrosFiltrados.map(item => {
+                let infoCod = `Cód. Nimbi: ${item.codigoNimbi || '-'}`;
+                if (item.pedidoNimbi) infoCod += `\nPed. Nimbi: ${item.pedidoNimbi}`;
+                if (item.pedidoMaxxy) infoCod += `\nPed. Maxxy: ${item.pedidoMaxxy}`;
+                const dataFmt = item.dataRealizacao ? item.dataRealizacao.split('-').reverse().join('/') : '-';
+                const ultimoCom = (item.comentarios && item.comentarios.length > 0) ? item.comentarios[item.comentarios.length - 1].texto : '-';
+                return [
+                    dataFmt,
+                    item.empresa || '-',
+                    item.descricao || '-',
+                    infoCod,
+                    item.origem || '-',
+                    item.status || 'Negociação',
+                    ultimoCom,
+                    `R$ ${parseFloat(item.valor || 0).toFixed(2)}`
+                ];
+            });
+
+            doc.autoTable({
+                head: colunas,
+                body: linhas,
+                startY: 28,
+                styles: { fontSize: 8, cellPadding: 2.5 },
+                headStyles: { fillColor: [59, 130, 246] },
+                alternateRowStyles: { fillColor: [248, 250, 252] }
+            });
+
+            const total = registrosFiltrados.reduce((acc, s) => acc + (parseFloat(s.valor) || 0), 0);
+            const finalY = doc.lastAutoTable.finalY + 8;
+            doc.setFontSize(10);
+            doc.setFont(undefined, 'bold');
+            doc.text(`Total Filtrado: ${formatarBRL(total)}`, 14, finalY);
+
+            doc.save(`Relatorio_Terceirizados_${new Date().getTime()}.pdf`);
+        };
+
+        // Escuta em tempo real a coleção compartilhada 'servicos_terceirizados'
+        onSnapshot(query(servicosRef, orderBy("dataCriacao", "desc")), (snap) => {
+            todosRegistros = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            renderizarLista();
+        }, (erro) => {
+            console.error('Erro ao carregar serviços terceirizados:', erro);
+        });
+
+        document.getElementById('inputBusca').addEventListener('input', renderizarLista);
+        document.getElementById('filtroStatus').addEventListener('change', renderizarLista);
+        document.getElementById('filtroMes').addEventListener('change', renderizarLista);
+        document.getElementById('filtroAno').addEventListener('change', renderizarLista);
+
+        document.getElementById('btnPendencias').addEventListener('click', () => {
+            document.getElementById('filtroStatus').value = 'followUp';
+            renderizarLista();
+        });
+
+        window.atualizarValor = async (id, val) => {
+            const num = parseFloat(val);
+            if (isNaN(num) || num < 0) return;
+            try { await updateDoc(doc(db, "servicos_terceirizados", id), { valor: num }); } catch (e) { console.error(e); }
+        };
+        window.atualizarDataRealizacao = async (id, dataISO) => {
+            try { await updateDoc(doc(db, "servicos_terceirizados", id), { dataRealizacao: dataISO }); } catch (e) { console.error(e); }
+        };
+        window.atualizarStatus = async (id, novoStatus) => {
+            try { await updateDoc(doc(db, "servicos_terceirizados", id), { status: novoStatus }); } catch (e) { console.error(e); }
+        };
+        window.atualizarCodigoNimbi = async (id, valor) => {
+            try { await updateDoc(doc(db, "servicos_terceirizados", id), { codigoNimbi: valor.trim() }); } catch (e) { console.error(e); }
+        };
+        window.atualizarPedidoNimbi = async (id, valor) => {
+            try { await updateDoc(doc(db, "servicos_terceirizados", id), { pedidoNimbi: valor.trim() }); } catch (e) { console.error(e); }
+        };
+        window.atualizarPedidoMaxxy = async (id, valor) => {
+            try { await updateDoc(doc(db, "servicos_terceirizados", id), { pedidoMaxxy: valor.trim() }); } catch (e) { console.error(e); }
+        };
+        window.adicionarComentarioRapido = async (id, texto) => {
+            const t = texto.trim();
+            if (!t) return;
+            const item = todosRegistros.find(r => r.id === id);
+            const comentarios = Array.isArray(item?.comentarios) ? [...item.comentarios] : [];
+            comentarios.push({ texto: t, data: new Date().toISOString() });
+            try { await updateDoc(doc(db, "servicos_terceirizados", id), { comentarios }); } catch (e) { console.error(e); }
+        };
+        window.excluir = async (id) => {
+            if (!confirm("Deseja realmente excluir este serviço terceirizado?")) return;
+            try { await deleteDoc(doc(db, "servicos_terceirizados", id)); } catch (e) { console.error(e); }
+        };
+    </script>
+</body>
+</html>

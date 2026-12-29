@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🛠️ Histórico de Compras - Ferramentas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Bibliotecas para gerar PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        :root { --primary: #10b981; --bg: #f8fafc; } /* Cor Verde Esmeralda - Ferramentas */
+        body { font-family: 'Inter', sans-serif; background: var(--bg); }
+        
+        /* Cores de Status */
+        .status-solicitacao { background: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
+        .status-liberado { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+        .status-pedido { background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+        .status-cancelado { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+        .status-atendido { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+        .status-parcial { background: #f3e8ff; color: #6b21a8; border: 1px solid #e9d5ff; }
+
+        .navbar { position: fixed; top: 0; width: 100%; height: 64px; background: white; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; padding: 0 2rem; z-index: 1000; box-sizing: border-box; }
+        .compra-card { background: white; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid #e2e8f0; transition: all 0.2s; }
+        .compra-card:hover { border-color: #10b981; transform: translateY(-2px); }
+        .obs-input { width: 100%; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 13px; outline: none; transition: all 0.2s; }
+        .obs-input:focus { border-color: #10b981; background: #fff; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1); }
+        
+        .ped-input { width: 100%; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 11px; font-weight: 700; outline: none; background: #fff; transition: all 0.2s; }
+        .ped-input:focus { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15); }
+
+        .valor-input {
+            width: 92px;
+            padding: 3px 6px;
+            border: 1px solid #bbf7d0;
+            background: #f0fdf4;
+            color: #15803d;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 800;
+            text-align: center;
+            outline: none;
+            transition: all 0.15s;
+        }
+        .valor-input:hover { border-color: #22c55e; }
+        .valor-input:focus {
+            background: #ffffff;
+            border-color: #10b981;
+            color: #0f172a;
+            box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
+        }
+
+        .filter-control { background: white; border: 1px solid #e2e8f0; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.875rem; outline: none; transition: all 0.2s; }
+        .filter-control:focus { border-color: #10b981; }
+
+        .resumo-card { cursor: pointer; transition: all 0.15s ease; }
+        .resumo-card:hover { transform: translateY(-2px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08); }
+    </style>
+</head>
+<body class="pt-24 pb-12 px-4">
+
+    <nav class="navbar shadow-sm">
+        <div class="flex items-center gap-2" style="font-weight: 800; color: var(--primary); font-size: 1.25rem;">🛠️ FERRAMENTAS - HISTÓRICO</div>
+        <a href="../principal.html" class="text-slate-500 hover:text-emerald-600 font-bold text-sm tracking-tight uppercase transition-colors">Voltar ao Início</a>
+    </nav>
+
+    <div class="max-w-6xl mx-auto">
+        <div class="mb-6 flex flex-col justify-between gap-4">
+            <div>
+                <h1 class="text-2xl font-black text-slate-800 uppercase tracking-tighter">🛠️ Histórico de Compras - Ferramentas</h1>
+                <p class="text-slate-400 text-sm font-medium">Puxando automaticamente os itens lançados na Lista de Compras de Ferramentas (gestão de estado, Nimbi/Maxxy e observações).</p>
+            </div>
+
+            <!-- FILTROS E AÇÕES -->
+            <div class="flex flex-wrap gap-3 items-center bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                
+                <!-- BOTÕES -->
+                <div class="flex gap-2">
+                    <button id="btnPendencias" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition-colors shadow-sm flex items-center gap-2">
+                        🚚 Follow-up
+                    </button>
+                    <button onclick="window.gerarPDF()" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition-colors shadow-sm flex items-center gap-2">
+                        📄 Baixar PDF
+                    </button>
+                </div>
+
+                <!-- SINCRONIZAÇÃO AUTOMÁTICA -->
+                <span class="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-2 rounded-lg" title="Os preços são sincronizados automaticamente entre compras e cadastro de produtos">
+                    🔄 Valores sincronizados automaticamente
+                </span>
+
+                <div class="h-8 w-px bg-slate-200 hidden md:block"></div>
+
+                <!-- FILTRO DE MÊS E ANO DE REFERÊNCIA -->
+                <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg p-1">
+                    <select id="filtroMes" class="bg-transparent font-bold text-slate-700 text-xs outline-none cursor-pointer">
+                        <option value="todos">Todos os Meses</option>
+                        <option value="01">Janeiro</option>
+                        <option value="02">Fevereiro</option>
+                        <option value="03">Março</option>
+                        <option value="04">Abril</option>
+                        <option value="05">Maio</option>
+                        <option value="06">Junho</option>
+                        <option value="07">Julho</option>
+                        <option value="08">Agosto</option>
+                        <option value="09">Setembro</option>
+                        <option value="10">Outubro</option>
+                        <option value="11">Novembro</option>
+                        <option value="12">Dezembro</option>
+                    </select>
+                    <select id="filtroAno" class="bg-transparent font-bold text-slate-700 text-xs outline-none cursor-pointer">
+                        <option value="todos">Todos os Anos</option>
+                        <option value="2025">2025</option>
+                        <option value="2026">2026</option>
+                        <option value="2027">2027</option>
+                        <option value="2028">2028</option>
+                    </select>
+                </div>
+
+                <!-- FILTRO DE SEMANA -->
+                <select id="filtroSemana" class="filter-control font-semibold text-slate-700 text-xs">
+                    <option value="todas">Todas as Semanas</option>
+                    <option value="1ª Semana">1ª Semana</option>
+                    <option value="2ª Semana">2ª Semana</option>
+                    <option value="3ª Semana">3ª Semana</option>
+                    <option value="4ª Semana">4ª Semana</option>
+                    <option value="5ª Semana">5ª Semana</option>
+                </select>
+
+                <!-- BUSCA E STATUS -->
+                <input type="text" id="inputBusca" placeholder="Buscar ferramenta, código, pedidos Nimbi/Maxxy..." class="filter-control flex-1 min-w-[170px] text-xs">
+                
+                <select id="filtroStatus" class="filter-control min-w-[130px] text-xs font-semibold">
+                    <option value="todos">Todos os Estados</option>
+                    <option value="pendentes">⚠️ Pendentes</option>
+                    <option value="solicitacao">Solicitação</option>
+                    <option value="liberado">Liberado</option>
+                    <option value="pedido">Pedido Gerado</option>
+                    <option value="cancelado">Cancelado</option>
+                    <option value="atendido">Atendido</option>
+                    <option value="parcial">Parcial</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- RESUMO FINANCEIRO POR STATUS (CLICÁVEL PARA FILTRAR) -->
+        <div id="resumoStatus" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 mb-6">
+            <div onclick="window.filtrarPorCard('solicitacao')" class="resumo-card bg-yellow-50 border border-yellow-200 p-3 rounded-xl" title="Clique para filtrar por Solicitação">
+                <div class="text-[10px] font-black text-yellow-800 uppercase tracking-wider">Solicitação</div>
+                <div id="val-solicitacao" class="text-sm font-black text-yellow-900 mt-0.5">R$ 0,00</div>
+                <div id="qtd-solicitacao" class="text-[10px] font-semibold text-yellow-700">0 itens</div>
+            </div>
+            <div onclick="window.filtrarPorCard('liberado')" class="resumo-card bg-slate-100 border border-slate-200 p-3 rounded-xl" title="Clique para filtrar por Liberado">
+                <div class="text-[10px] font-black text-slate-600 uppercase tracking-wider">Liberado</div>
+                <div id="val-liberado" class="text-sm font-black text-slate-800 mt-0.5">R$ 0,00</div>
+                <div id="qtd-liberado" class="text-[10px] font-semibold text-slate-500">0 itens</div>
+            </div>
+            <div onclick="window.filtrarPorCard('pedido')" class="resumo-card bg-emerald-50 border border-emerald-200 p-3 rounded-xl" title="Clique para filtrar por Pedido Gerado">
+                <div class="text-[10px] font-black text-emerald-700 uppercase tracking-wider">Pedido Gerado</div>
+                <div id="val-pedido" class="text-sm font-black text-emerald-900 mt-0.5">R$ 0,00</div>
+                <div id="qtd-pedido" class="text-[10px] font-semibold text-emerald-700">0 itens</div>
+            </div>
+            <div onclick="window.filtrarPorCard('parcial')" class="resumo-card bg-purple-50 border border-purple-200 p-3 rounded-xl" title="Clique para filtrar por Parcial">
+                <div class="text-[10px] font-black text-purple-700 uppercase tracking-wider">Parcial</div>
+                <div id="val-parcial" class="text-sm font-black text-purple-900 mt-0.5">R$ 0,00</div>
+                <div id="qtd-parcial" class="text-[10px] font-semibold text-purple-700">0 itens</div>
+            </div>
+            <div onclick="window.filtrarPorCard('atendido')" class="resumo-card bg-green-50 border border-green-200 p-3 rounded-xl" title="Clique para filtrar por Atendido">
+                <div class="text-[10px] font-black text-green-700 uppercase tracking-wider">Atendido</div>
+                <div id="val-atendido" class="text-sm font-black text-green-900 mt-0.5">R$ 0,00</div>
+                <div id="qtd-atendido" class="text-[10px] font-semibold text-green-700">0 itens</div>
+            </div>
+            <div onclick="window.filtrarPorCard('cancelado')" class="resumo-card bg-red-50 border border-red-200 p-3 rounded-xl" title="Clique para filtrar por Cancelado">
+                <div class="text-[10px] font-black text-red-700 uppercase tracking-wider">Cancelado</div>
+                <div id="val-cancelado" class="text-sm font-black text-red-900 mt-0.5">R$ 0,00</div>
+                <div id="qtd-cancelado" class="text-[10px] font-semibold text-red-700">0 itens</div>
+            </div>
+            <div onclick="window.filtrarPorCard('todos')" class="resumo-card bg-slate-800 border border-slate-700 p-3 rounded-xl col-span-2 sm:col-span-1" title="Clique para mostrar todos os estados">
+                <div class="text-[10px] font-black text-emerald-400 uppercase tracking-wider">Total Ativo</div>
+                <div id="val-total-ativo" class="text-sm font-black text-white mt-0.5">R$ 0,00</div>
+                <div class="text-[9px] font-semibold text-slate-400">Exceto cancelados</div>
+            </div>
+        </div>
+
+        <div id="listaCompras" class="grid gap-4">
+            <div class="py-20 text-center text-slate-300 font-bold uppercase tracking-widest">A carregar registos de ferramentas...</div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, query, orderBy, onSnapshot, where, getDocs, limit, getDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAwBdNKVmujXM-icPXZllCYw4ED6ugSEK0",
+            authDomain: "mecanica-699bb.firebaseapp.com",
+            projectId: "mecanica-699bb",
+            storageBucket: "mecanica-699bb.firebasestorage.app",
+            messagingSenderId: "223675812288",
+            appId: "1:223675812288:web:f91f3dab6705fa7a2aa025",
+            measurementId: "G-G78PR55F9F"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const comprasRef = collection(db, "compras");
+
+        const COLECAO_LISTA_FERRAMENTAS = "listas_mensais_ferramentas";
+
+        const resolverPeriodoLista = (item) => {
+            if (item.listaPeriodoId) return item.listaPeriodoId;
+            const dataRef = item.dataDesejada || item.data || "";
+            if (dataRef.includes("-")) {
+                const [ano, mes] = dataRef.split("-");
+                if (mes && ano) return `${mes}-${ano}`;
+            }
+            const agora = new Date();
+            return `${String(agora.getMonth() + 1).padStart(2, '0')}-${agora.getFullYear()}`;
+        };
+
+        let todosRegistros = [];
+        let registrosOriginais = [];
+        let registrosFiltrados = [];
+
+        let produtosPorId = new Map();
+        let produtosPorCodigo = new Map();
+
+        const formatarBRL = (valor) => {
+            return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        };
+
+        const parseValorInput = (raw) => {
+            if (typeof raw === 'number') {
+                return Number.isFinite(raw) && raw >= 0 ? raw : null;
+            }
+            let texto = String(raw ?? '').trim().replace(/R\$/gi, '').replace(/\s+/g, '');
+            if (!texto) return null;
+            if (texto.includes(',')) texto = texto.replace(/\./g, '').replace(',', '.');
+            const numero = Number(texto);
+            return Number.isFinite(numero) && numero >= 0 ? numero : null;
+        };
+
+        const chaveCodigo = (valor) => String(valor ?? '').trim().toUpperCase();
+        const codigoSemZeros = (codigo) => codigo.replace(/^0+(?=\d)/, '');
+
+        const encontrarProduto = (item) => {
+            const produtoId = item.produtoId || item.idProduto;
+            if (produtoId && produtosPorId.has(String(produtoId))) {
+                return produtosPorId.get(String(produtoId));
+            }
+            const codigo = chaveCodigo(item.codigo);
+            if (!codigo || codigo === 'S/C') return null;
+            const candidatos = produtosPorCodigo.get(codigo) || produtosPorCodigo.get(codigoSemZeros(codigo)) || [];
+            return candidatos.length === 1 ? candidatos[0] : null;
+        };
+
+        const aplicarPrecosAtuais = () => {
+            todosRegistros = registrosOriginais.map(item => {
+                const produto = encontrarProduto(item);
+                const valorUnitario = produto ? parseValorInput(produto.valor) : null;
+                const quantidade = Number(item.quantidade);
+                if (valorUnitario === null || !Number.isFinite(quantidade) || quantidade <= 0) return item;
+                return {
+                    ...item,
+                    valorUnitario,
+                    valorTotal: Number((valorUnitario * quantidade).toFixed(2))
+                };
+            });
+            renderizarLista();
+        };
+
+        onSnapshot(collection(db, 'produtos'), (snap) => {
+            produtosPorId = new Map();
+            produtosPorCodigo = new Map();
+            snap.docs.forEach(d => {
+                const produto = { id: d.id, ...d.data() };
+                produtosPorId.set(d.id, produto);
+                const codigo = chaveCodigo(produto.codigo);
+                if (!codigo || codigo === 'S/C') return;
+                for (const chave of new Set([codigo, codigoSemZeros(codigo)])) {
+                    if (!produtosPorCodigo.has(chave)) produtosPorCodigo.set(chave, []);
+                    produtosPorCodigo.get(chave).push(produto);
+                }
+            });
+            aplicarPrecosAtuais();
+        }, (erro) => {
+            console.error('Não foi possível acompanhar os preços do cadastro:', erro);
+        });
+
+        const extrairAnoMes = (item) => {
+            const dataBase = item.dataDesejada || item.data || "";
+            if (dataBase && dataBase.includes("-")) {
+                const partes = dataBase.split("-");
+                return { ano: partes[0], mes: partes[1] };
+            }
+            return { ano: "", mes: "" };
+        };
+
+        const atualizarResumoValores = () => {
+            const busca = document.getElementById('inputBusca').value.toLowerCase();
+            const semanaFiltro = document.getElementById('filtroSemana').value;
+            const mesFiltro = document.getElementById('filtroMes').value;
+            const anoFiltro = document.getElementById('filtroAno').value;
+
+            const baseResumo = todosRegistros.filter(item => {
+                const nome = item.nome?.toLowerCase() || "";
+                const codigo = item.codigo?.toLowerCase() || "";
+                const codigoNimbi = item.codigoNimbi?.toLowerCase() || "";
+                const pedNimbi = (item.pedidoNimbi || "")?.toLowerCase();
+                const pedMaxxy = (item.pedidoMaxxy || "")?.toLowerCase();
+                const semana = item.semanaMes || "";
+                
+                const matchesBusca = nome.includes(busca) || 
+                                     codigo.includes(busca) || 
+                                     codigoNimbi.includes(busca) ||
+                                     pedNimbi.includes(busca) || 
+                                     pedMaxxy.includes(busca);
+                
+                const matchesSemana = semanaFiltro === "todas" || semana === semanaFiltro;
+                const { ano, mes } = extrairAnoMes(item);
+                const matchesMes = mesFiltro === "todos" || mes === mesFiltro;
+                const matchesAno = anoFiltro === "todos" || ano === anoFiltro;
+
+                return matchesBusca && matchesSemana && matchesMes && matchesAno;
+            });
+
+            const resumo = {
+                solicitacao: { valor: 0, qtd: 0 },
+                liberado: { valor: 0, qtd: 0 },
+                pedido: { valor: 0, qtd: 0 },
+                parcial: { valor: 0, qtd: 0 },
+                atendido: { valor: 0, qtd: 0 },
+                cancelado: { valor: 0, qtd: 0 }
+            };
+
+            let totalAtivo = 0;
+
+            baseResumo.forEach(item => {
+                const st = item.status || "solicitacao";
+                const val = parseFloat(item.valorTotal) || 0;
+
+                if (resumo[st]) {
+                    resumo[st].valor += val;
+                    resumo[st].qtd += 1;
+                }
+
+                if (st !== "cancelado") {
+                    totalAtivo += val;
+                }
+            });
+
+            Object.keys(resumo).forEach(st => {
+                const elVal = document.getElementById(`val-${st}`);
+                const elQtd = document.getElementById(`qtd-${st}`);
+                if (elVal) elVal.innerText = formatarBRL(resumo[st].valor);
+                if (elQtd) elQtd.innerText = `${resumo[st].qtd} ${resumo[st].qtd === 1 ? 'item' : 'itens'}`;
+            });
+
+            const elTotalAtivo = document.getElementById('val-total-ativo');
+            if (elTotalAtivo) elTotalAtivo.innerText = formatarBRL(totalAtivo);
+        };
+
+        window.filtrarPorCard = (status) => {
+            const selectStatus = document.getElementById('filtroStatus');
+            selectStatus.value = (selectStatus.value === status && status !== 'todos') ? 'todos' : status;
+            renderizarLista();
+        };
+
+        const renderizarLista = () => {
+            atualizarResumoValores();
+
+            const container = document.getElementById('listaCompras');
+            const busca = document.getElementById('inputBusca').value.toLowerCase();
+            const statusFiltro = document.getElementById('filtroStatus').value;
+            const semanaFiltro = document.getElementById('filtroSemana').value;
+            const mesFiltro = document.getElementById('filtroMes').value;
+            const anoFiltro = document.getElementById('filtroAno').value;
+
+            registrosFiltrados = todosRegistros.filter(item => {
+                const nome = item.nome?.toLowerCase() || "";
+                const codigo = item.codigo?.toLowerCase() || "";
+                const codigoNimbi = item.codigoNimbi?.toLowerCase() || "";
+                const pedNimbi = (item.pedidoNimbi || "")?.toLowerCase();
+                const pedMaxxy = (item.pedidoMaxxy || "")?.toLowerCase();
+                const status = item.status || "";
+                const semana = item.semanaMes || "";
+                
+                const matchesBusca = nome.includes(busca) || 
+                                     codigo.includes(busca) || 
+                                     codigoNimbi.includes(busca) ||
+                                     pedNimbi.includes(busca) || 
+                                     pedMaxxy.includes(busca);
+                
+                const matchesStatus = 
+                    statusFiltro === "todos" || 
+                    status === statusFiltro ||
+                    (statusFiltro === "pendentes" && (status === "pedido" || status === "parcial"));
+
+                const matchesSemana = semanaFiltro === "todas" || semana === semanaFiltro;
+
+                const { ano, mes } = extrairAnoMes(item);
+                const matchesMes = mesFiltro === "todos" || mes === mesFiltro;
+                const matchesAno = anoFiltro === "todos" || ano === anoFiltro;
+
+                return matchesBusca && matchesStatus && matchesSemana && matchesMes && matchesAno;
+            });
+
+            if (registrosFiltrados.length === 0) {
+                container.innerHTML = `<div class="py-20 text-center text-slate-300 font-bold uppercase tracking-widest">Nenhuma ferramenta encontrada</div>`;
+                return;
+            }
+
+            container.innerHTML = "";
+            registrosFiltrados.forEach(item => {
+                const statusClass = `status-${item.status || 'solicitacao'}`;
+                const nimbiDisplay = item.codigoNimbi ? `<span class="text-purple-600 font-bold ml-2">| Nimbi: ${item.codigoNimbi}</span>` : '';
+                const origemDisplay = `<span class="text-[9px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-bold uppercase ml-2">Ferramentas</span>`;
+
+                let infoFalta = '';
+                if (item.status === 'parcial') {
+                    const total = parseFloat(item.quantidade) || 0;
+                    const recebido = parseFloat(item.qtdRecebida) || 0;
+                    const falta = total - recebido;
+                    infoFalta = `
+                        <div class="text-[10px] font-bold text-red-600 mt-1 bg-red-50 p-1.5 rounded text-center border border-red-100 uppercase tracking-tighter">
+                            Falta chegar: ${falta > 0 ? falta : 0}
+                        </div>`;
+                }
+
+                let inputDinamicoDisplay = '';
+                if (item.status === 'parcial') {
+                    inputDinamicoDisplay = `
+                    <div class="w-32 flex flex-col justify-start">
+                        <input type="number" class="obs-input bg-purple-50 border-purple-200 text-purple-700 font-semibold text-center" 
+                            placeholder="Qtd entregue" 
+                            value="${item.qtdRecebida || ''}" 
+                            onchange="window.atualizarQtdRecebida('${item.id}', this.value)" 
+                            title="Informe a quantidade já entregue">
+                        ${infoFalta}
+                    </div>`;
+                } else if (item.status === 'atendido') {
+                    inputDinamicoDisplay = `
+                    <div class="w-40 flex flex-col justify-start bg-emerald-50 p-1 rounded border border-emerald-100">
+                        <div class="text-[9px] font-black text-emerald-700 uppercase">Data Atendido</div>
+                        <input type="date" value="${item.dataAtendido || ''}" 
+                            onchange="window.atualizarDataAtendido('${item.id}', this.value)" 
+                            class="text-[10px] font-bold text-emerald-800 bg-transparent outline-none w-full text-center cursor-pointer">
+                    </div>`;
+                }
+
+                const valorTotalNum = parseFloat(item.valorTotal || 0).toFixed(2);
+                const qtdNum = parseFloat(item.quantidade) || 0;
+                const unitarioHint = qtdNum > 0 ? `Unitário atual: R$ ${(parseFloat(item.valorTotal || 0) / qtdNum).toFixed(2)} — Clique para alterar o valor total` : 'Clique para alterar o valor total';
+
+                const card = document.createElement('div');
+                card.className = 'compra-card p-5';
+                card.innerHTML = `
+                    <div class="flex flex-wrap justify-between items-start gap-4 mb-3">
+                        <div class="flex-1 min-w-[200px]">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
+                                Cód: ${item.codigo || 'S/C'} ${nimbiDisplay} ${origemDisplay}
+                            </div>
+                            <h3 class="text-lg font-bold text-slate-800 leading-tight">${item.nome}</h3>
+                            <div class="text-[11px] font-bold text-emerald-600 uppercase mt-1">${item.local || 'Geral'}</div>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center items-center">
+                            <div>
+                                <div class="text-[9px] font-black text-slate-300 uppercase">Qtd</div>
+                                <div class="font-bold text-slate-700">${item.quantidade}</div>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <div class="text-[9px] font-black text-slate-400 uppercase">Total (R$)</div>
+                                <input type="number" step="0.01" min="0"
+                                    class="valor-input mt-0.5"
+                                    value="${valorTotalNum}"
+                                    title="${unitarioHint}"
+                                    onchange="window.atualizarValorTotal('${item.id}', this)">
+                            </div>
+
+                            <!-- CAMPO: Semana do Mês -->
+                            <div class="bg-emerald-50 p-1 rounded border border-emerald-100">
+                                <div class="text-[9px] font-black text-emerald-700 uppercase">Semana</div>
+                                <select onchange="window.atualizarSemana('${item.id}', this.value)"
+                                    class="text-[10px] font-bold text-emerald-800 bg-transparent outline-none w-full text-center cursor-pointer">
+                                    <option value="" ${!item.semanaMes ? 'selected' : ''}>-</option>
+                                    <option value="1ª Semana" ${item.semanaMes === '1ª Semana' ? 'selected' : ''}>1ª Sem.</option>
+                                    <option value="2ª Semana" ${item.semanaMes === '2ª Semana' ? 'selected' : ''}>2ª Sem.</option>
+                                    <option value="3ª Semana" ${item.semanaMes === '3ª Semana' ? 'selected' : ''}>3ª Sem.</option>
+                                    <option value="4ª Semana" ${item.semanaMes === '4ª Semana' ? 'selected' : ''}>4ª Sem.</option>
+                                    <option value="5ª Semana" ${item.semanaMes === '5ª Semana' ? 'selected' : ''}>5ª Sem.</option>
+                                </select>
+                            </div>
+                            
+                            <!-- CAMPO: Data Desejada -->
+                            <div class="bg-slate-50 p-1 rounded border border-slate-100">
+                                <div class="text-[9px] font-black text-emerald-600 uppercase">Desejada</div>
+                                <input type="date" value="${item.dataDesejada || ''}" 
+                                    onchange="window.atualizarDataDesejada('${item.id}', this.value)" 
+                                    class="text-[10px] font-bold text-slate-700 bg-transparent outline-none w-full text-center cursor-pointer hover:text-emerald-600 transition-colors">
+                            </div>
+
+                            <div>
+                                <select onchange="window.atualizarStatus('${item.id}', this.value)" 
+                                    class="text-[10px] font-black uppercase px-2 py-2 rounded-lg outline-none cursor-pointer transition-colors w-full ${statusClass}">
+                                    <option value="solicitacao" ${item.status === 'solicitacao' ? 'selected' : ''}>Solicitação</option>
+                                    <option value="liberado" ${item.status === 'liberado' ? 'selected' : ''}>Liberado</option>
+                                    <option value="pedido" ${item.status === 'pedido' ? 'selected' : ''}>Pedido Gerado</option>
+                                    <option value="cancelado" ${item.status === 'cancelado' ? 'selected' : ''}>Cancelado</option>
+                                    <option value="atendido" ${item.status === 'atendido' ? 'selected' : ''}>Atendido</option>
+                                    <option value="parcial" ${item.status === 'parcial' ? 'selected' : ''}>Parcial</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- LINHA ESPECÍFICA: NÚMEROS DE PEDIDO GERADO (NIMBI / MAXXY) -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-purple-700 whitespace-nowrap">📦 Pedido Nimbi:</span>
+                            <input type="text" class="ped-input text-purple-800 border-purple-200" 
+                                placeholder="Nº Pedido Nimbi gerado..." 
+                                value="${item.pedidoNimbi || ''}" 
+                                onchange="window.atualizarPedidoNimbi('${item.id}', this.value)">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-blue-700 whitespace-nowrap">🏢 Pedido Maxxy:</span>
+                            <input type="text" class="ped-input text-blue-800 border-blue-200" 
+                                placeholder="Nº Pedido Maxxy gerado..." 
+                                value="${item.pedidoMaxxy || ''}" 
+                                onchange="window.atualizarPedidoMaxxy('${item.id}', this.value)">
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3 items-start">
+                        ${inputDinamicoDisplay}
+                        <div class="flex-1">
+                            <input type="text" class="obs-input bg-slate-50" 
+                                placeholder="Adicionar observação técnica..." 
+                                value="${item.observacao || ''}" 
+                                onchange="window.atualizarObs('${item.id}', this.value)">
+                        </div>
+                        <button onclick="window.excluir('${item.id}')" class="p-2 text-slate-300 hover:text-red-500 transition-colors mt-1" title="Eliminar Registo">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        };
+
+        window.gerarPDF = () => {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('landscape');
+
+            const filtroAtual = document.getElementById('filtroStatus').options[document.getElementById('filtroStatus').selectedIndex].text;
+            const filtroSemana = document.getElementById('filtroSemana').options[document.getElementById('filtroSemana').selectedIndex].text;
+            const filtroMes = document.getElementById('filtroMes').options[document.getElementById('filtroMes').selectedIndex].text;
+            const filtroAno = document.getElementById('filtroAno').options[document.getElementById('filtroAno').selectedIndex].text;
+
+            doc.setFontSize(13);
+            doc.text(`Relatório de Compras (Ferramentas) - Filtros: ${filtroAtual} | ${filtroMes}/${filtroAno} (${filtroSemana})`, 14, 15);
+            
+            doc.setFontSize(9);
+            doc.text(`Gerado em: ${new Date().toLocaleString('pt-BR')}`, 14, 22);
+
+            const colunas = [["Cód / Pedidos", "Ferramenta", "Local", "Semana", "Estado", "Desejada", "Atendido em", "Qtd Total", "Valor (R$)"]];
+            
+            const linhas = registrosFiltrados.map(item => {
+                let infoCodigos = `Cód: ${item.codigo || 'S/C'}`;
+                if (item.codigoNimbi) infoCodigos += `\nCód. Nimbi: ${item.codigoNimbi}`;
+                if (item.pedidoNimbi) infoCodigos += `\nPed. Nimbi: ${item.pedidoNimbi}`;
+                if (item.pedidoMaxxy) infoCodigos += `\nPed. Maxxy: ${item.pedidoMaxxy}`;
+                
+                const statusFormatado = (item.status || 'solicitacao').charAt(0).toUpperCase() + (item.status || 'solicitacao').slice(1);
+                const dataDesFormatada = item.dataDesejada ? item.dataDesejada.split('-').reverse().join('/') : '-';
+                const dataAtendidoFormatada = item.dataAtendido ? item.dataAtendido.split('-').reverse().join('/') : '-';
+
+                return [
+                    infoCodigos,
+                    item.nome,
+                    item.local || 'Geral',
+                    item.semanaMes || '-',
+                    statusFormatado,
+                    dataDesFormatada,
+                    item.status === 'atendido' ? dataAtendidoFormatada : '-',
+                    item.quantidade || '0',
+                    `R$ ${parseFloat(item.valorTotal || 0).toFixed(2)}`
+                ];
+            });
+
+            doc.autoTable({
+                head: colunas,
+                body: linhas,
+                startY: 28,
+                styles: { fontSize: 8, cellPadding: 2.5 },
+                headStyles: { fillColor: [16, 185, 129] },
+                alternateRowStyles: { fillColor: [248, 250, 252] },
+                columnStyles: {
+                    0: { fontStyle: 'bold' },
+                    3: { halign: 'center', fontStyle: 'bold' },
+                    4: { halign: 'center' },
+                    5: { halign: 'center' },
+                    6: { halign: 'center', textColor: [22, 101, 52] },
+                    7: { halign: 'center' },
+                    8: { halign: 'right' }
+                }
+            });
+
+            doc.save(`Relatorio_Compras_Ferramentas_${new Date().getTime()}.pdf`);
+        };
+
+        // Filtra automaticamente apenas os itens oriundos da Lista de Compras de Ferramentas
+        onSnapshot(query(comprasRef, orderBy("dataCriacao", "desc")), (snap) => {
+            registrosOriginais = snap.docs
+                .map(d => ({ id: d.id, ...d.data() }))
+                .filter(item => item.origem === "Ferramentas" || item.origemLista === COLECAO_LISTA_FERRAMENTAS);
+            aplicarPrecosAtuais();
+        }, (erro) => {
+            console.error('Não foi possível acompanhar as compras de ferramentas:', erro);
+        });
+
+        document.getElementById('inputBusca').addEventListener('input', renderizarLista);
+        document.getElementById('filtroStatus').addEventListener('change', renderizarLista);
+        document.getElementById('filtroSemana').addEventListener('change', renderizarLista);
+        document.getElementById('filtroMes').addEventListener('change', renderizarLista);
+        document.getElementById('filtroAno').addEventListener('change', renderizarLista);
+        
+        document.getElementById('btnPendencias').addEventListener('click', () => {
+            document.getElementById('filtroStatus').value = 'pendentes';
+            renderizarLista();
+        });
+
+        window.atualizarValorTotal = async (id, inputEl) => {
+            const item = registrosOriginais.find(r => r.id === id);
+            if (!item) return;
+
+            const valorDigitado = parseValorInput(inputEl.value);
+            if (valorDigitado === null) {
+                alert('Informe um valor válido, maior ou igual a zero.');
+                inputEl.value = (parseValorInput(item.valorTotal) ?? 0).toFixed(2);
+                return;
+            }
+
+            const novoTotal = Number(valorDigitado.toFixed(2));
+            const quantidade = Number(item.quantidade);
+            const possuiQuantidade = Number.isFinite(quantidade) && quantidade > 0;
+            const novoUnitario = possuiQuantidade ? Number((novoTotal / quantidade).toFixed(6)) : novoTotal;
+            const produtoNoCache = encontrarProduto(item);
+            let refProduto = produtoNoCache ? doc(db, 'produtos', produtoNoCache.id) : null;
+
+            inputEl.disabled = true;
+            try {
+                if (!refProduto && item.produtoId) {
+                    const candidato = doc(db, 'produtos', String(item.produtoId));
+                    if ((await getDoc(candidato)).exists()) refProduto = candidato;
+                }
+
+                if (!refProduto && item.codigo) {
+                    const original = chaveCodigo(item.codigo);
+                    if (original && original !== 'S/C') {
+                        for (const cod of new Set([original, codigoSemZeros(original)])) {
+                            const busca = query(collection(db, 'produtos'), where('codigo', '==', cod), limit(2));
+                            const resultado = await getDocs(busca);
+                            if (resultado.size > 1) throw new Error(`O código ${cod} está duplicado no estoque.`);
+                            if (resultado.size === 1) { refProduto = resultado.docs[0].ref; break; }
+                        }
+                    }
+                }
+
+                const lote = writeBatch(db);
+                lote.update(doc(db, 'compras', id), { valorTotal: novoTotal, valorUnitario: novoUnitario });
+                if (refProduto) lote.update(refProduto, { valor: novoUnitario });
+                await lote.commit();
+                inputEl.value = novoTotal.toFixed(2);
+            } catch (erro) {
+                console.error('Erro ao sincronizar valor:', erro);
+                inputEl.value = (parseValorInput(item.valorTotal) ?? 0).toFixed(2);
+                alert('Não foi possível salvar o novo valor: ' + erro.message);
+            } finally {
+                inputEl.disabled = false;
+            }
+        };
+
+        window.atualizarPedidoNimbi = async (id, valor) => {
+            try { await updateDoc(doc(db, "compras", id), { pedidoNimbi: valor.trim() }); } catch (e) { console.error(e); }
+        };
+        window.atualizarPedidoMaxxy = async (id, valor) => {
+            try { await updateDoc(doc(db, "compras", id), { pedidoMaxxy: valor.trim() }); } catch (e) { console.error(e); }
+        };
+        window.atualizarSemana = async (id, semana) => {
+            try { await updateDoc(doc(db, "compras", id), { semanaMes: semana }); } catch (e) { console.error(e); }
+        };
+        window.atualizarDataDesejada = async (id, dataISO) => {
+            try { await updateDoc(doc(db, "compras", id), { dataDesejada: dataISO }); } catch (e) { console.error(e); }
+        };
+        window.atualizarDataAtendido = async (id, dataISO) => {
+            try { await updateDoc(doc(db, "compras", id), { dataAtendido: dataISO }); } catch (e) { console.error(e); }
+        };
+        window.atualizarStatus = async (id, novoStatus) => {
+            try { await updateDoc(doc(db, "compras", id), { status: novoStatus }); } catch (e) { console.error(e); }
+        };
+        window.atualizarQtdRecebida = async (id, valor) => {
+            try { await updateDoc(doc(db, "compras", id), { qtdRecebida: valor }); } catch (e) { console.error(e); }
+        };
+        window.atualizarObs = async (id, texto) => {
+            try { await updateDoc(doc(db, "compras", id), { observacao: texto }); } catch (e) { console.error(e); }
+        };
+
+        window.excluir = async (id) => {
+            if (!confirm("Deseja eliminar permanentemente este registo de ferramenta?")) return;
+            const item = registrosOriginais.find(r => r.id === id);
+
+            try {
+                if (item) {
+                    const periodoLista = resolverPeriodoLista(item);
+                    const listaDocRef = doc(db, COLECAO_LISTA_FERRAMENTAS, periodoLista);
+                    const listaSnap = await getDoc(listaDocRef);
+
+                    if (listaSnap.exists()) {
+                        const dadosLista = listaSnap.data();
+                        const itensAtuais = Array.isArray(dadosLista.itens) ? dadosLista.itens : [];
+                        const itensAtualizados = itensAtuais.filter(it => {
+                            if (it.compraId && it.compraId === id) return false;
+                            if (item.itemId && it.itemId === item.itemId) return false;
+                            return true;
+                        });
+                        if (itensAtualizados.length !== itensAtuais.length) {
+                            await setDoc(listaDocRef, { itens: itensAtualizados, meta: dadosLista.meta ?? 0 }, { merge: true });
+                        }
+                    }
+                }
+                await deleteDoc(doc(db, "compras", id));
+            } catch (e) {
+                console.error("Erro ao eliminar:", e);
+                alert("Não foi possível excluir completamente: " + e.message);
+            }
+        };
+    </script>
+</body>
+</html>
